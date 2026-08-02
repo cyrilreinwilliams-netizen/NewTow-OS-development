@@ -1,0 +1,47 @@
+CC := gcc
+AS := nasm
+LD := ld
+
+CFLAGS := -m32 -std=gnu11 -ffreestanding -fno-stack-protector -fno-pie -no-pie \
+          -Wall -Wextra -O2 -c
+ASFLAGS := -f elf32
+LDFLAGS := -m elf_i386 -T src/linker.ld -nostdlib
+
+BUILD := build
+ISODIR := $(BUILD)/isodir
+
+OBJS := $(BUILD)/boot.o $(BUILD)/kernel.o $(BUILD)/vga.o
+
+KERNEL := $(BUILD)/newtowos.bin
+ISO := $(BUILD)/newtowos.iso
+
+.PHONY: all run clean iso
+
+all: $(KERNEL)
+
+$(BUILD)/boot.o: src/boot/boot.s
+	@mkdir -p $(BUILD)
+	$(AS) $(ASFLAGS) $< -o $@
+
+$(BUILD)/kernel.o: src/kernel/kernel.c src/kernel/vga.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(BUILD)/vga.o: src/kernel/vga.c src/kernel/vga.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@
+
+$(KERNEL): $(OBJS) src/linker.ld
+	$(LD) $(LDFLAGS) $(OBJS) -o $(KERNEL)
+
+iso: $(KERNEL)
+	@mkdir -p $(ISODIR)/boot/grub
+	cp $(KERNEL) $(ISODIR)/boot/newtowos.bin
+	cp src/grub/grub.cfg $(ISODIR)/boot/grub/grub.cfg
+	grub-mkrescue -o $(ISO) $(ISODIR) 2>&1 | tail -5
+
+run: iso
+	qemu-system-i386 -cdrom $(ISO) -serial stdio -display none -no-reboot -no-shutdown &
+
+clean:
+	rm -rf $(BUILD)/*.o $(BUILD)/*.bin $(BUILD)/*.iso
